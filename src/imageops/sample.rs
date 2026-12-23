@@ -1670,7 +1670,11 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::{resize, sample_bilinear, sample_nearest, FilterType};
+    use super::{
+        blur, blur_advanced, resize, sample_bilinear, sample_nearest, FilterType,
+        GaussianBlurParameters,
+    };
+    use crate::imageops::rotate90;
     use crate::{GenericImageView, ImageBuffer, RgbImage};
     #[cfg(feature = "benchmarks")]
     use test;
@@ -1684,6 +1688,36 @@ mod tests {
             test::black_box(resize(&img, 200, 200, FilterType::Nearest));
         });
         b.bytes = 800 * 800 * 3 + 200 * 200 * 3;
+    }
+
+    #[test]
+    fn blur_with_kernel_size_1_is_identity() {
+        let gray = crate::GrayImage::from_fn(5, 3, |x, y| crate::Luma([(10 + x + 5 * y) as u8]));
+        let rgb = RgbImage::from_fn(5, 3, |x, y| crate::Rgb([x as u8, y as u8, (x * y) as u8]));
+        let rgb_f32 = ImageBuffer::from_fn(5, 3, |x, y| crate::Rgb([x as f32, y as f32, 0.5]));
+
+        assert_eq!(blur(&gray, 0.05), gray);
+        assert_eq!(blur(&rgb, 0.05), rgb);
+        assert_eq!(blur(&rgb_f32, 0.05), rgb_f32);
+
+        let parameters = GaussianBlurParameters::new_from_radius(0.5);
+        assert_eq!(blur_advanced(&gray, parameters), gray);
+    }
+
+    #[test]
+    fn blur_with_kernel_size_1_on_one_axis() {
+        let parameters = GaussianBlurParameters::new_anisotropic_kernel_size;
+        // All rows are the same, so the vertical kernel does not matter
+        let image = crate::GrayImage::from_fn(7, 5, |x, _| crate::Luma([(x * x + 20) as u8]));
+
+        // 71 is large enough to not use the ring queue
+        for size in [3., 5., 71.] {
+            let expected = blur_advanced(&image, parameters(size, 3.));
+            assert_eq!(blur_advanced(&image, parameters(size, 1.)), expected);
+
+            let rotated = blur_advanced(&rotate90(&image), parameters(1., size));
+            assert_eq!(rotated, rotate90(&expected));
+        }
     }
 
     #[test]

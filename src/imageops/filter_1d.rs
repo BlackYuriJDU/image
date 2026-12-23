@@ -71,7 +71,7 @@ where
     assert_eq!(image.len(), N * image_size.width * image_size.height);
     let image = image.as_chunks::<N>().0;
 
-    let pad_w = (kernel_size.width / 2).max(1);
+    let pad_w = kernel_size.width / 2;
 
     let arena_width = image_size.width.safe_add(pad_w * 2)?.safe_mul(N)?;
     assert_eq!(row_buffer.len(), arena_width);
@@ -509,7 +509,7 @@ where
     i32: AsPrimitive<I>,
     f64: AsPrimitive<T>,
 {
-    let pad_w = (row_kernel.len() / 2).max(1);
+    let pad_w = row_kernel.len() / 2;
 
     let arena_width = image_size
         .width
@@ -670,7 +670,9 @@ where
         return Ok(());
     }
 
-    if column_kernel.len() < RING_QUEUE_CIRCULAR_CUTOFF {
+    // The ring queue writes its first row once the second one is in the ring, so
+    // it needs a column kernel with more than one element.
+    if column_kernel.len() < RING_QUEUE_CIRCULAR_CUTOFF && scanned_column_kernel.len() > 1 {
         return filter_2d_separable_ring_queue::<T, I, N>(
             image,
             destination,
@@ -680,7 +682,7 @@ where
         );
     }
 
-    let pad_w = (scanned_row_kernel.len() / 2).max(1);
+    let pad_w = scanned_row_kernel.len() / 2;
 
     let arena_width = image_size.width * N + pad_w * 2 * N;
     let mut row_buffer = vec![T::default(); arena_width];
